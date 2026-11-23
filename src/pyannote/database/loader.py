@@ -343,3 +343,22 @@ class MAPLoader:
             raise KeyError(msg)
 
         return value
+
+
+class ShardedLoader:
+    """Load shards (train1.rttm, train2.rttm, ...) as a single file (RTTM, UEM, STM)"""
+
+    def __init__(self, Loader: type, paths: list[Path]):
+        self.loaders_ = [Loader(path) for path in paths]
+        self.loaded_ = {
+            uri: data
+            for loader in self.loaders_
+            for uri, data in loader.loaded_.items()
+        }
+
+    def __call__(self, file: ProtocolFile) -> Any:
+        uri = file["uri"]
+        if uri not in self.loaded_:
+            # in no shard: the first shard's loader returns an empty value
+            self.loaded_[uri] = self.loaders_[0](file)
+        return self.loaded_[uri]
