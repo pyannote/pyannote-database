@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- feat: load numbered shards (`train1.rttm`, `train2.rttm`, ...) of a missing subset file (`train.rttm`) as a single file (RTTM, UEM and STM)
+
 ## Version 6.3.0 (2026-11-16)
 
 - feat: add support for literal `channel: {null | downmix | all | random}` policies
