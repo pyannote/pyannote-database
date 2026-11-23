@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- feat: load numbered shards (`train1.rttm`, `train2.rttm`, ...) of a missing subset file (`train.rttm`) as a single file (RTTM, UEM and STM)
+- feat: load numbered shards (`train1.rttm`, `train2.rttm`, ...) as a single file 
 
 ## Version 6.3.0 (2026-11-16)
 
