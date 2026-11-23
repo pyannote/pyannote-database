@@ -51,7 +51,7 @@ from typing import Any
 from pyannote.database.protocol.protocol import ProtocolFile
 
 from . import protocol as protocol_module
-from .loader import load_lst, load_trial
+from .loader import ShardedLoader, load_lst, load_trial
 from .protocol.protocol import Subset
 from .protocol.segmentation import SegmentationProtocol
 from .protocol.speaker_diarization import SpeakerDiarizationProtocol
@@ -143,6 +143,24 @@ def resolve_path(path: Path, database_yml: Path) -> Path:
 
     msg = f'Could not find file "{path}".'
     raise FileNotFoundError(msg)
+
+
+def resolve_shards(path: Path, database_yml: Path) -> list[Path]:
+    """Resolve `path`, or its shards (train1.rttm, train2.rttm, ...) if it does not exist"""
+
+    try:
+        return [resolve_path(path, database_yml)]
+    except FileNotFoundError:
+        shards = []
+        while True:
+            shard = path.with_stem(f"{path.stem}{len(shards) + 1}")
+            try:
+                shards.append(resolve_path(shard, database_yml))
+            except FileNotFoundError:
+                break
+        if not shards:
+            raise
+        return shards
 
 
 def meta_subset_iter(
@@ -254,12 +272,8 @@ def gather_loaders(
             lazy_loader[key] = Template(value, database_yml)
 
         else:
-            path = resolve_path(Path(value), database_yml)
-
-            # check if file exists
-            if not path.is_file():
-                msg = f"No such file or directory: '{path}'"
-                raise FileNotFoundError(msg)
+            paths = resolve_shards(Path(value), database_yml)
+            path = paths[0]
 
             # check if loader exists
             if path.suffix not in LOADERS:
@@ -277,7 +291,9 @@ def gather_loaders(
             # Proposed behavior:
             #   for _ in protocol.train(): pass   # first call is slow (compute and cache Loader(path))
             #   for _ in protocol.train(): pass   # subsequent calls are fast (use cached Loader(path))
-            lazy_loader[key] = Loader(path)
+            lazy_loader[key] = (
+                Loader(path) if len(paths) == 1 else ShardedLoader(Loader, paths)
+            )
     return lazy_loader
 
 
