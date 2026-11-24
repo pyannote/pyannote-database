@@ -159,11 +159,7 @@ class STMLoader:
 
         if MEETEVAL_IS_AVAILABLE:
             seglst: SegLST = meeteval.io.load(self.path, format="stm").to_seglst()
-            session_ids = set(s["session_id"] for s in seglst)
-            self.loaded_: dict[str, SegLST] = {
-                session_id: SegLST([s for s in seglst if s["session_id"] == session_id])
-                for session_id in session_ids
-            }
+            self.loaded_: dict[str, SegLST] = dict(seglst.groupby("session_id"))
 
             return
 
@@ -182,11 +178,7 @@ class STMLoader:
             seglst: SegLST = meeteval.io.load(
                 self.path.format(**sub_file), format="stm"
             ).to_seglst()
-            session_ids = set(s["session_id"] for s in seglst)
-            loaded: dict[str, SegLST] = {
-                session_id: SegLST([s for s in seglst if s["session_id"] == session_id])
-                for session_id in session_ids
-            }
+            loaded: dict[str, SegLST] = dict(seglst.groupby("session_id"))
         else:
             warnings.warn("MeetEval is not available, STM files cannot be loaded.")
             loaded = dict()
