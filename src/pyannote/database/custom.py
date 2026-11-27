@@ -60,6 +60,9 @@ from .util import get_annotated
 # All "Loader" classes types (eg RTTMLoader, UEMLoader, ...) retrieved from the entry point.
 LOADERS = {ep.name: ep for ep in entry_points(group="pyannote.database.loader")}
 
+# Formats that can be split in shards (supported by `ShardedLoader`)
+SHARDED_SUFFIXES = {".rttm", ".uem", ".stm"}
+
 
 def Template(template: str, database_yml: Path) -> Callable[[ProtocolFile], Any]:
     """Get data loader based on template
@@ -146,11 +149,16 @@ def resolve_path(path: Path, database_yml: Path) -> Path:
 
 
 def resolve_shards(path: Path, database_yml: Path) -> list[Path]:
-    """Resolve `path`, or its shards (train1.rttm, train2.rttm, ...) if it does not exist"""
+    """Resolve `path`, or its shards (train1.rttm, train2.rttm, ...) if it does not exist
+
+    Only RTTM, UEM and STM files can have shards.
+    """
 
     try:
         return [resolve_path(path, database_yml)]
     except FileNotFoundError:
+        if path.suffix not in SHARDED_SUFFIXES:
+            raise
         shards = []
         while True:
             shard = path.with_stem(f"{path.stem}{len(shards) + 1}")
