@@ -91,11 +91,22 @@ def load_trial(file_trial):
         yield {"reference": reference, "uri1": uri1, "uri2": uri2}
 
 
+def find_shards(path: str | Path) -> list[Path]:
+    """Find shards of `path` (path.part_1, path.part_2, ...), numbered from 1 without gaps"""
+
+    path = Path(path)
+    shards = []
+    while (shard := path.with_name(f"{path.name}.part_{len(shards) + 1}")).is_file():
+        shards.append(shard)
+    return shards
+
+
 class BaseLoader:
     """Base loader for files with annotations of one or more uris (RTTM, UEM, STM)
 
     Subclasses implement `load` (parse a file) and `empty` (value of a uri
-    missing from the file).
+    missing from the file). A file that does not exist is loaded from its
+    shards (e.g. train.rttm.part_1, train.rttm.part_2, ...) as a single file.
 
     Parameters
     ----------
@@ -111,7 +122,7 @@ class BaseLoader:
 
         _, placeholders, _, _ = zip(*string.Formatter().parse(self.path))
         self.placeholders_ = set(placeholders) - set([None])
-        self.loaded_ = dict() if self.placeholders_ else self.load(self.path)
+        self.loaded_ = dict() if self.placeholders_ else self.load_shards(self.path)
 
     def load(self, path: str) -> dict[str, Any]:
         """Parse `path` into a {uri: value} dictionary"""
@@ -121,6 +132,17 @@ class BaseLoader:
         """Value of a uri missing from the file"""
         raise NotImplementedError
 
+    def load_shards(self, path: str) -> dict[str, Any]:
+        """Parse `path`, or its shards when it does not exist"""
+        if Path(path).is_file() or not (shards := find_shards(path)):
+            # whole file (raises FileNotFoundError when there is no shard either)
+            return self.load(path)
+
+        loaded = dict()
+        for shard in shards:
+            loaded.update(self.load(shard))
+        return loaded
+
     def __call__(self, file: ProtocolFile) -> Any:
         uri = file["uri"]
 
@@ -128,7 +150,7 @@ class BaseLoader:
             return self.loaded_[uri]
 
         sub_file = {key: file[key] for key in self.placeholders_}
-        loaded = self.load(self.path.format(**sub_file))
+        loaded = self.load_shards(self.path.format(**sub_file))
         if uri not in loaded:
             loaded[uri] = self.empty(uri)
 
@@ -294,22 +316,3 @@ class MAPLoader:
             raise KeyError(msg)
 
         return value
-
-
-class ShardedLoader:
-    """Load shards (train1.rttm, train2.rttm, ...) as a single file (RTTM, UEM, STM)"""
-
-    def __init__(self, Loader: type, paths: list[Path]):
-        self.loaders_ = [Loader(path) for path in paths]
-        self.loaded_ = {
-            uri: data
-            for loader in self.loaders_
-            for uri, data in loader.loaded_.items()
-        }
-
-    def __call__(self, file: ProtocolFile) -> Any:
-        uri = file["uri"]
-        if uri not in self.loaded_:
-            # in no shard: the first shard's loader returns an empty value
-            self.loaded_[uri] = self.loaders_[0](file)
-        return self.loaded_[uri]
