@@ -140,7 +140,12 @@ class BaseLoader:
 
         loaded = dict()
         for shard in shards:
-            loaded.update(self.load(shard))
+            parsed = self.load(shard)
+            # a uri split across shards would silently lose part of its annotations
+            if repeated := loaded.keys() & parsed.keys():
+                msg = f"{shard} has uris already found in previous shards: {sorted(repeated)}"
+                raise ValueError(msg)
+            loaded.update(parsed)
         return loaded
 
     def __call__(self, file: ProtocolFile) -> Any:
