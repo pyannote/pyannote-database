@@ -209,6 +209,8 @@ and used to populate `speaker` and `transcription` keys. In pseudo-code:
 
 `pyannote.database` provides built-in data loaders for a limited set of file formats: `RTTMLoader` for `.rttm` files, `UEMLoader` for `.uem` files, and `STMLoader` for `.stm` files. See [Custom data loaders](#custom-data-loaders) section to learn how to add your own.
 
+Large files can be split in shards: when `rttms/train.rttm` does not exist, these loaders load `rttms/train.rttm.part_1`, `rttms/train.rttm.part_2`, ... (numbered from 1 without gaps) as if they were a single `rttms/train.rttm` file. Each uri must be in only one shard, and each entry (`annotation`, `annotated`, `transcription`) can be split independently.
+
 ### Audio channel selection
 
 A subset can attach an audio-loading policy to every yielded file:
