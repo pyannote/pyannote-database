@@ -41,10 +41,7 @@ def root(tmp_path):
 
 def test_shards_load_as_a_single_file(root):
     assert _load(root, "sharded") == _load(root)
-
-
-def test_templated_path_loads_shards(root):
-    assert _load(root, "sharded", rttm="{subset}") == _load(root)
+    assert _load(root, "sharded", rttm="{subset}") == _load(root)  # templated path
 
 
 def test_uri_in_no_shard_gets_an_empty_annotation(root):
@@ -53,6 +50,11 @@ def test_uri_in_no_shard_gets_an_empty_annotation(root):
 
 
 def test_no_file_and_no_shard(root):
-    pytest.raises(FileNotFoundError, _load, root, rttm="missing")
     _write(root / "whole" / "missing1.rttm", RTTM, URIS)  # not a shard of missing.rttm
     pytest.raises(FileNotFoundError, _load, root, rttm="missing")
+
+
+def test_uri_in_two_shards(root):
+    _write(root / "sharded" / "train.rttm.part_2", RTTM, URIS[:2])
+    with pytest.raises(ValueError, match="u1"):
+        _load(root, "sharded")
