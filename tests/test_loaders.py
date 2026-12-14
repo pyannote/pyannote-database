@@ -3,6 +3,8 @@ from io import StringIO
 import pytest
 from pyannote.core import Annotation, Segment, Timeline
 
+from pyannote.database.loader import LABLoader
+from pyannote.database.registry import Registry
 from pyannote.database.util import load_lab, load_mdtm, load_rttm, load_stm, load_uem
 
 
@@ -117,3 +119,39 @@ def test_load_lab_empty():
     annotation = load_lab(StringIO(""), uri="recording")
     assert annotation.uri == "recording"
     assert annotation == Annotation(uri="recording")
+
+
+def test_lab_template_in_protocol(tmp_path):
+    (tmp_path / "train").mkdir()
+    (tmp_path / "train" / "one.lab").write_text("0 1 speech\n")
+    (tmp_path / "train" / "two.lab").write_text("0 1 music\n")
+    (tmp_path / "files.lst").write_text("one\ntwo\n")
+    database = tmp_path / "database.yml"
+    database.write_text(
+        """
+Protocols:
+  Example:
+    Protocol:
+      Sounds:
+        train:
+          uri: files.lst
+          lab: "{subset}/{uri}.lab"
+"""
+    )
+    registry = Registry()
+    registry.load_database(database)
+    protocol = registry.get_protocol("Example.Protocol.Sounds")
+
+    one, two = protocol.train()
+    assert one["lab"].uri == "one"
+    assert one["lab"].labels() == ["speech"]
+    assert two["lab"].uri == "two"
+    assert two["lab"].labels() == ["music"]
+
+    direct = LABLoader(str(tmp_path / "train" / "{uri}.lab"))
+    assert direct(one) == one["lab"]
+
+
+def test_lab_loader_requires_uri_placeholder():
+    with pytest.raises(ValueError, match="placeholder"):
+        LABLoader("{subset}/shared.lab")

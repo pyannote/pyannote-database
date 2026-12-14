@@ -51,7 +51,7 @@ from typing import Any
 from pyannote.database.protocol.protocol import ProtocolFile
 
 from . import protocol as protocol_module
-from .loader import load_lst, load_trial
+from .loader import LABLoader, load_lst, load_trial
 from .protocol.protocol import Subset
 from .protocol.segmentation import SegmentationProtocol
 from .protocol.speaker_diarization import SpeakerDiarizationProtocol
@@ -90,6 +90,12 @@ def Template(template: str, database_yml: Path) -> Callable[[ProtocolFile], Any]
         raise ValueError(msg)
 
     Loader = LOADERS[path.suffix].load()
+
+    if Loader is LABLoader:
+        # LAB files have no recording ID. Validate {uri} before expanding the path.
+        return LABLoader(
+            template, resolve=functools.partial(resolve_path, database_yml=database_yml)
+        )
 
     def load(current_file: ProtocolFile):
         path = resolve_path(Path(template.format(**abs(current_file))), database_yml)

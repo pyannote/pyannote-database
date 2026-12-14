@@ -29,6 +29,7 @@
 
 import string
 import warnings
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -269,12 +270,17 @@ class LABLoader:
         0.0 12.3456 sing
         12.3456 15.0 nosing
         ...
+    resolve : callable, optional
+        Resolve each path after substituting the recording URI.
     """
 
-    def __init__(self, path: str = None):
+    def __init__(
+        self, path: str = None, *, resolve: Callable[[Path], Path] | None = None
+    ):
         super().__init__()
 
         self.path = str(path)
+        self._resolve = resolve
 
         _, placeholders, _, _ = zip(*string.Formatter().parse(self.path))
         self.placeholders_ = set(placeholders) - set([None])
@@ -285,7 +291,10 @@ class LABLoader:
         uri = file["uri"]
 
         sub_file = {key: file[key] for key in self.placeholders_}
-        return load_lab(self.path.format(**sub_file), uri=uri)
+        path: str | Path = self.path.format(**sub_file)
+        if self._resolve is not None:
+            path = self._resolve(Path(path))
+        return load_lab(path, uri=uri)
 
 
 class MAPLoader:
