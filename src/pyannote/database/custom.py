@@ -51,7 +51,7 @@ from typing import Any
 from pyannote.database.protocol.protocol import ProtocolFile
 
 from . import protocol as protocol_module
-from .loader import find_shards, load_lst, load_trial
+from .loader import BaseLoader, find_shards, load_lst, load_trial
 from .protocol.protocol import Subset
 from .protocol.segmentation import SegmentationProtocol
 from .protocol.speaker_diarization import SpeakerDiarizationProtocol
@@ -261,15 +261,12 @@ def gather_loaders(
             # load custom loader class
             Loader = LOADERS[path.suffix].load()
 
-            # TODO: As it is right now, every call to "subset_iter" also calls "Loader(path)".
-            # However, calling "Loader(path)" might be time consuming so we should probably cache it:
-            # Current behavior:
-            #   for _ in protocol.train(): pass   # first call is slow (compute Loader(path))
-            #   for _ in protocol.train(): pass   # subsequent calls are equally slow (compute Loader(path))
-            # Proposed behavior:
-            #   for _ in protocol.train(): pass   # first call is slow (compute and cache Loader(path))
-            #   for _ in protocol.train(): pass   # subsequent calls are fast (use cached Loader(path))
-            lazy_loader[key] = Loader(path)
+            # RTTM, UEM and STM files (e.g. a merged train.rttm) are read through an offset
+            # index, built once per process: each call reads and parses one uri only
+            if issubclass(Loader, BaseLoader):
+                lazy_loader[key] = Loader(path, index=True)
+            else:
+                lazy_loader[key] = Loader(path)
     return lazy_loader
 
 
