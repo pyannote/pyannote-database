@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- feat: load RTTM, UEM, and STM shards (`train.rttm.part_1`, `train.rttm.part_2`, ...) as a single `train.rttm` file
+- perf: group STM segments by uri in a single pass
+- perf: read RTTM, UEM, and STM files without placeholders (e.g. a merged `train.rttm`) through an offset index, parsing only the requested uri, so that memory does not grow with the file size
+
 ## Version 6.3.0 (2026-11-16)
 
 - feat: add support for literal `channel: {null | downmix | all | random}` policies
