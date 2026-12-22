@@ -91,7 +91,87 @@ def load_trial(file_trial):
         yield {"reference": reference, "uri1": uri1, "uri2": uri2}
 
 
-class RTTMLoader:
+def find_shards(path: str | Path) -> list[Path]:
+    """Find shards of `path` (path.part_1, path.part_2, ...), numbered from 1 without gaps"""
+
+    path = Path(path)
+    shards = []
+    while (shard := path.with_name(f"{path.name}.part_{len(shards) + 1}")).is_file():
+        shards.append(shard)
+    return shards
+
+
+class BaseLoader:
+    """Base loader for files with annotations of one or more uris (RTTM, UEM, STM)
+
+    Subclasses implement `load` (parse a file) and `empty` (value of a uri
+    missing from the file). A file that does not exist is loaded from its
+    shards (e.g. train.rttm.part_1, train.rttm.part_2, ...) as a single file.
+
+    Parameters
+    ----------
+    path : str
+        Path to file with optional ProtocolFile key placeholders
+        (e.g. "/path/to/{database}/{subset}/{uri}.rttm")
+    """
+
+    def __init__(self, path: str | Path | None = None):
+        super().__init__()
+
+        self.path = str(path)
+
+        _, placeholders, _, _ = zip(*string.Formatter().parse(self.path))
+        self.placeholders_ = set(placeholders) - set([None])
+        self.loaded_ = dict() if self.placeholders_ else self.load_shards(self.path)
+
+    def load(self, path: str) -> dict[str, Any]:
+        """Parse `path` into a {uri: value} dictionary"""
+        raise NotImplementedError
+
+    def empty(self, uri: str) -> Any:
+        """Value of a uri missing from the file"""
+        raise NotImplementedError
+
+    def load_shards(self, path: str) -> dict[str, Any]:
+        """Parse `path`, or its shards when it does not exist"""
+        if Path(path).is_file() or not (shards := find_shards(path)):
+            # whole file (raises FileNotFoundError when there is no shard either)
+            return self.load(path)
+
+        loaded = dict()
+        for shard in shards:
+            parsed = self.load(shard)
+            # a uri split across shards would silently lose part of its annotations
+            if repeated := loaded.keys() & parsed.keys():
+                msg = f"{shard} has uris already found in previous shards: {sorted(repeated)}"
+                raise ValueError(msg)
+            loaded.update(parsed)
+        return loaded
+
+    def __call__(self, file: ProtocolFile) -> Any:
+        uri = file["uri"]
+
+        if uri in self.loaded_:
+            return self.loaded_[uri]
+
+        sub_file = {key: file[key] for key in self.placeholders_}
+        loaded = self.load_shards(self.path.format(**sub_file))
+        if uri not in loaded:
+            loaded[uri] = self.empty(uri)
+
+        # do not cache values when there is one file per "uri"
+        # since loading it should be quite fast
+        if "uri" in self.placeholders_:
+            return loaded[uri]
+
+        # when there is more than one uri in loaded file, cache them all
+        # so that loading future "uri" will be instantaneous
+        self.loaded_.update(loaded)
+
+        return self.loaded_[uri]
+
+
+class RTTMLoader(BaseLoader):
     """RTTM loader
 
     Can be used as a preprocessor.
@@ -103,39 +183,14 @@ class RTTMLoader:
         (e.g. "/path/to/{database}/{subset}/{uri}.rttm")
     """
 
-    def __init__(self, path: str = None):
-        super().__init__()
+    def load(self, path: str) -> dict[str, Annotation]:
+        return load_rttm(path)
 
-        self.path = str(path)
-
-        _, placeholders, _, _ = zip(*string.Formatter().parse(self.path))
-        self.placeholders_ = set(placeholders) - set([None])
-        self.loaded_ = dict() if self.placeholders_ else load_rttm(self.path)
-
-    def __call__(self, file: ProtocolFile) -> Annotation:
-        uri = file["uri"]
-
-        if uri in self.loaded_:
-            return self.loaded_[uri]
-
-        sub_file = {key: file[key] for key in self.placeholders_}
-        loaded = load_rttm(self.path.format(**sub_file))
-        if uri not in loaded:
-            loaded[uri] = Annotation(uri=uri)
-
-        # do not cache annotations when there is one RTTM file per "uri"
-        # since loading it should be quite fast
-        if "uri" in self.placeholders_:
-            return loaded[uri]
-
-        # when there is more than one file in loaded RTTM, cache them all
-        # so that loading future "uri" will be instantaneous
-        self.loaded_.update(loaded)
-
-        return self.loaded_[uri]
+    def empty(self, uri: str) -> Annotation:
+        return Annotation(uri=uri)
 
 
-class STMLoader:
+class STMLoader(BaseLoader):
     """STM loader
 
     Parameters
@@ -145,71 +200,19 @@ class STMLoader:
         (e.g. "/path/to/{database}/{subset}/{uri}.stm")
     """
 
-    def __init__(self, path: str | Path | None = None):
-        super().__init__()
-
-        self.path = str(path)
-
-        _, placeholders, _, _ = zip(*string.Formatter().parse(self.path))
-        self.placeholders_ = set(placeholders) - set([None])
-
-        if self.placeholders_:
-            self.loaded_: dict[str, SegLST] = dict()
-            return
-
-        if MEETEVAL_IS_AVAILABLE:
-            seglst: SegLST = meeteval.io.load(self.path, format="stm").to_seglst()
-            session_ids = set(s["session_id"] for s in seglst)
-            self.loaded_: dict[str, SegLST] = {
-                session_id: SegLST([s for s in seglst if s["session_id"] == session_id])
-                for session_id in session_ids
-            }
-
-            return
-
-        warnings.warn("MeetEval is not available, STM files cannot be loaded.")
-        self.loaded_: dict[str, SegLST] = dict()
-
-    def __call__(self, file: ProtocolFile) -> "SegLST":
-        uri = file["uri"]
-
-        if uri in self.loaded_:
-            return self.loaded_[uri]
-
-        sub_file = {key: file[key] for key in self.placeholders_}
-
-        if MEETEVAL_IS_AVAILABLE:
-            seglst: SegLST = meeteval.io.load(
-                self.path.format(**sub_file), format="stm"
-            ).to_seglst()
-            session_ids = set(s["session_id"] for s in seglst)
-            loaded: dict[str, SegLST] = {
-                session_id: SegLST([s for s in seglst if s["session_id"] == session_id])
-                for session_id in session_ids
-            }
-        else:
+    def load(self, path: str) -> dict[str, "SegLST"]:
+        if not MEETEVAL_IS_AVAILABLE:
             warnings.warn("MeetEval is not available, STM files cannot be loaded.")
-            loaded = dict()
+            return dict()
 
-        if uri not in loaded:
-            if MEETEVAL_IS_AVAILABLE:
-                loaded[uri] = SegLST([])
-            else:
-                loaded[uri] = None
+        seglst: SegLST = meeteval.io.load(path, format="stm").to_seglst()
+        return dict(seglst.groupby("session_id"))
 
-        # do not cache transcription when there is one STM file per "uri"
-        # since loading it should be quite fast
-        if "uri" in self.placeholders_:
-            return loaded[uri]
-
-        # when there is more than one file in loaded STM, cache them all
-        # so that loading future "uri" will be instantaneous
-        self.loaded_.update(loaded)
-
-        return self.loaded_[uri]
+    def empty(self, uri: str) -> "SegLST":
+        return SegLST([]) if MEETEVAL_IS_AVAILABLE else None
 
 
-class UEMLoader:
+class UEMLoader(BaseLoader):
     """UEM loader
 
     Can be used as a preprocessor.
@@ -221,36 +224,11 @@ class UEMLoader:
         (e.g. "/path/to/{database}/{subset}/{uri}.uem")
     """
 
-    def __init__(self, path: str = None):
-        super().__init__()
+    def load(self, path: str) -> dict[str, Timeline]:
+        return load_uem(path)
 
-        self.path = str(path)
-
-        _, placeholders, _, _ = zip(*string.Formatter().parse(self.path))
-        self.placeholders_ = set(placeholders) - set([None])
-        self.loaded_ = dict() if self.placeholders_ else load_uem(self.path)
-
-    def __call__(self, file: ProtocolFile) -> Timeline:
-        uri = file["uri"]
-
-        if uri in self.loaded_:
-            return self.loaded_[uri]
-
-        sub_file = {key: file[key] for key in self.placeholders_}
-        loaded = load_uem(self.path.format(**sub_file))
-        if uri not in loaded:
-            loaded[uri] = Timeline(uri=uri)
-
-        # do not cache timelines when there is one UEM file per "uri"
-        # since loading it should be quite fast
-        if "uri" in self.placeholders_:
-            return loaded[uri]
-
-        # when there is more than one file in loaded UEM, cache them all
-        # so that loading future "uri" will be instantaneous
-        self.loaded_.update(loaded)
-
-        return self.loaded_[uri]
+    def empty(self, uri: str) -> Timeline:
+        return Timeline(uri=uri)
 
 
 class LABLoader:
