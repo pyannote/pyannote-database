@@ -100,6 +100,14 @@ def test_load_uem_preserves_timelines():
         assert timeline == expected[uri]
 
 
+@pytest.mark.parametrize("uri", ["NA", "NULL", "001"])
+def test_load_uem_preserves_literal_uris(uri):
+    timelines = load_uem(StringIO(f"{uri} 1 0.25 1.5\n"))
+
+    assert list(timelines) == [uri]
+    assert timelines[uri] == Timeline([Segment(0.25, 1.5)], uri=uri)
+
+
 @pytest.mark.parametrize("uri", [None, "recording"])
 def test_load_lab_preserves_tracks_labels_and_uri(uri):
     lab = StringIO("2.0 3.0 001\n0.0 3.0 002\n2.0 3.0 002\n0.0 0.0 003\n1.0 0.0 003\n")
