@@ -271,7 +271,9 @@ def load_uem(file_uem):
 
     names = ["uri", "NA1", "start", "end"]
     dtype = {"uri": str, "start": float, "end": float}
-    data = pd.read_csv(file_uem, names=names, dtype=dtype, sep=r"\s+")
+    data = pd.read_csv(
+        file_uem, names=names, dtype=dtype, sep=r"\s+", keep_default_na=False
+    )
 
     timelines = dict()
     for uri, parts in data.groupby("uri"):
