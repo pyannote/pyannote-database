@@ -32,7 +32,17 @@ from pathlib import Path
 
 from pyannote.core import Annotation, Timeline
 
+from pyannote.database.loader import load_trial
 from pyannote.database.registry import Registry
+
+
+def test_trial_preserves_numeric_uri_strings(tmp_path):
+    path = tmp_path / "pairs.trial"
+    path.write_text("1 001 002\n0 01 003\n")
+    assert list(load_trial(path)) == [
+        {"reference": 1, "uri1": "001", "uri2": "002"},
+        {"reference": 0, "uri1": "01", "uri2": "003"},
+    ]
 
 
 def test_verification_trials():
