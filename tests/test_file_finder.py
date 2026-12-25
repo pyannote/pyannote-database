@@ -43,6 +43,9 @@ def root(tmp_path_factory):
         "Databases:\n"
         "  Relative: audio/{uri}.wav\n"
         "  Glob: audio/**/{uri}.wav\n"
+        "  Overlap:\n"
+        "    - audio/{uri}.wav\n"
+        "    - audio/**/{uri}.wav\n"
         f"  Absolute: {root}/abs/{{uri}}.wav\n"
     )
     return root
@@ -72,6 +75,9 @@ def _find(root, monkeypatch, data_dirs, uri, database="Relative"):
         (["a", "b"], "Relative", "yml_and_a", "a/audio/yml_and_a.wav"),
         # duplicate data directories are ignored
         (["a", "a"], "Relative", "only_a", "a/audio/only_a.wav"),
+        # overlapping templates resolve to one file, in data dirs or the YAML fallback
+        (["a", "b"], "Overlap", "only_a", "a/audio/only_a.wav"),
+        (["a", "b"], "Overlap", "only_yml", "yml/audio/only_yml.wav"),
         # absolute paths are not affected
         (None, "Absolute", "absolute", "abs/absolute.wav"),
         (["a", "b"], "Absolute", "absolute", "abs/absolute.wav"),
