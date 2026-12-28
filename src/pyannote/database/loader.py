@@ -158,7 +158,9 @@ class OffsetIndex:
         self.ranges_.setdefault(key, []).append((shard, start, end))
 
     @classmethod
-    def get(cls, path: str | Path, field: int, comment: bytes | None = None) -> "OffsetIndex":
+    def get(
+        cls, path: str | Path, field: int, comment: bytes | None = None
+    ) -> "OffsetIndex":
         """Index of `path` (or its shards), built once per process unless files change"""
         path = Path(path)
         paths = [path] if path.is_file() else find_shards(path)
@@ -365,7 +367,9 @@ class STMLoader(BaseLoader):
         return MEETEVAL_IS_AVAILABLE
 
     def parse(self, text: str, uri: str) -> "SegLST":
-        lines = "".join(line for line in text.splitlines(keepends=True) if not line.startswith(";;"))
+        lines = "".join(
+            line for line in text.splitlines(keepends=True) if not line.startswith(";;")
+        )
         return meeteval.io.STM.parse(lines).to_seglst()
 
     def empty(self, uri: str) -> "SegLST":
@@ -391,7 +395,10 @@ class UEMLoader(BaseLoader):
 
     def parse(self, text: str, uri: str) -> Timeline:
         # as `load_uem`: uri, channel, start, end
-        segments = [Segment(float(fields[2]), float(fields[3])) for fields in map(str.split, text.splitlines())]
+        segments = [
+            Segment(float(fields[2]), float(fields[3]))
+            for fields in map(str.split, text.splitlines())
+        ]
         return Timeline(segments=segments, uri=uri)
 
     def empty(self, uri: str) -> Timeline:

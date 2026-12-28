@@ -6,7 +6,13 @@ import pickle
 
 import pytest
 
-from pyannote.database.loader import BaseLoader, OffsetIndex, RTTMLoader, STMLoader, UEMLoader
+from pyannote.database.loader import (
+    BaseLoader,
+    OffsetIndex,
+    RTTMLoader,
+    STMLoader,
+    UEMLoader,
+)
 from pyannote.database.registry import Registry
 from pyannote.database.util import load_rttm, load_uem
 
@@ -42,16 +48,23 @@ def tracks(annotation):
 def test_rttm_same_as_load_rttm(files):
     loader = RTTMLoader(files / "train.rttm", index=True)
     for uri, expected in load_rttm(files / "train.rttm").items():
-        assert sorted((s, l) for s, _, l in expected.itertracks(yield_label=True)) == sorted(
-            (s, l) for s, _, l in loader({"uri": uri}).itertracks(yield_label=True)
+        assert sorted(
+            (s, label) for s, _, label in expected.itertracks(yield_label=True)
+        ) == sorted(
+            (s, label)
+            for s, _, label in loader({"uri": uri}).itertracks(yield_label=True)
         )
     assert loader.loaded_ == {}  # nothing kept in memory
 
 
 def test_rttm_tracks_same_as_one_file_per_uri(files, tmp_path):
-    (tmp_path / "u1.rttm").write_text("".join(l + "\n" for l in RTTM.splitlines()[:3]))
+    (tmp_path / "u1.rttm").write_text(
+        "".join(line + "\n" for line in RTTM.splitlines()[:3])
+    )
     expected = load_rttm(tmp_path / "u1.rttm")["u1"]
-    assert tracks(RTTMLoader(files / "train.rttm", index=True)({"uri": "u1"})) == tracks(expected)
+    assert tracks(
+        RTTMLoader(files / "train.rttm", index=True)({"uri": "u1"})
+    ) == tracks(expected)
 
 
 def test_uem_same_as_load_uem(files):
@@ -62,7 +75,11 @@ def test_uem_same_as_load_uem(files):
 
 def test_stm_same_as_meeteval(files):
     meeteval = pytest.importorskip("meeteval")
-    expected = meeteval.io.load(files / "train.stm", format="stm").to_seglst().groupby("session_id")
+    expected = (
+        meeteval.io.load(files / "train.stm", format="stm")
+        .to_seglst()
+        .groupby("session_id")
+    )
     loader = STMLoader(files / "train.stm", index=True)
     for uri, seglst in expected.items():
         assert list(loader({"uri": uri})) == list(seglst)
@@ -82,7 +99,9 @@ def test_any_order(files):
 def test_index_built_once_per_process(files, monkeypatch):
     built = []
     init = OffsetIndex.__init__
-    monkeypatch.setattr(OffsetIndex, "__init__", lambda self, *a: built.append(a) or init(self, *a))
+    monkeypatch.setattr(
+        OffsetIndex, "__init__", lambda self, *a: built.append(a) or init(self, *a)
+    )
     for _ in range(3):
         RTTMLoader(files / "train.rttm", index=True)({"uri": "u1"})
     assert len(built) == 1
@@ -127,6 +146,11 @@ def test_registry_reads_through_the_index(files, monkeypatch):
     files_ = list(registry.get_protocol("DB.SpeakerDiarization.Raw").train())
     expected = load_rttm(files / "train.rttm")
     for f in files_:
-        assert sorted((s, l) for s, _, l in f["annotation"].itertracks(yield_label=True)) == sorted(
-            (s, l) for s, _, l in expected[f["uri"]].crop(f["annotated"]).itertracks(yield_label=True)
+        assert sorted(
+            (s, label) for s, _, label in f["annotation"].itertracks(yield_label=True)
+        ) == sorted(
+            (s, label)
+            for s, _, label in expected[f["uri"]]
+            .crop(f["annotated"])
+            .itertracks(yield_label=True)
         )
