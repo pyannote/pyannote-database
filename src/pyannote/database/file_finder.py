@@ -130,6 +130,9 @@ class FileFinder:
             searched.extend(fallback)
             found = [match for path in fallback for match in _scan_candidate(path)]
 
+        # Overlapping templates can match the same location more than once.
+        found = list(dict.fromkeys(found))
+
         if len(found) == 1:
             return found[0]
 
