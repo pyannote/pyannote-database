@@ -51,7 +51,7 @@ from typing import Any
 from pyannote.database.protocol.protocol import ProtocolFile
 
 from . import protocol as protocol_module
-from .loader import load_lst, load_trial
+from .loader import find_shards, load_lst, load_trial
 from .protocol.protocol import Subset
 from .protocol.segmentation import SegmentationProtocol
 from .protocol.speaker_diarization import SpeakerDiarizationProtocol
@@ -93,12 +93,6 @@ def Template(template: str, database_yml: Path) -> Callable[[ProtocolFile], Any]
 
     def load(current_file: ProtocolFile):
         path = resolve_path(Path(template.format(**abs(current_file))), database_yml)
-
-        # check if file exists
-        if not path.is_file():
-            msg = f"No such file or directory: '{path}' (via '{template}' template)."
-            raise FileNotFoundError(msg)
-
         loader = Loader(path)
         return loader(current_file)
 
@@ -117,6 +111,9 @@ def LiteralValue(value):
 def resolve_path(path: Path, database_yml: Path) -> Path:
     """Resolve path
 
+    A path that does not exist but has shards (path.part_1, path.part_2, ...)
+    is resolved too: RTTM, UEM and STM loaders load its shards.
+
     Parameters
     ----------
     path : `Path`
@@ -133,12 +130,12 @@ def resolve_path(path: Path, database_yml: Path) -> Path:
 
     path = path.expanduser()
 
-    if path.is_file():
+    if path.is_file() or find_shards(path):
         return path
 
     else:
         relative_path = database_yml.parent / path
-        if relative_path.is_file():
+        if relative_path.is_file() or find_shards(relative_path):
             return relative_path
 
     msg = f'Could not find file "{path}".'
@@ -255,11 +252,6 @@ def gather_loaders(
 
         else:
             path = resolve_path(Path(value), database_yml)
-
-            # check if file exists
-            if not path.is_file():
-                msg = f"No such file or directory: '{path}'"
-                raise FileNotFoundError(msg)
 
             # check if loader exists
             if path.suffix not in LOADERS:
