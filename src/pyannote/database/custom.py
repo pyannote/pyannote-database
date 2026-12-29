@@ -40,6 +40,7 @@ Protocols:
 """
 
 import functools
+import os
 import string
 import warnings
 from collections.abc import Callable
@@ -232,7 +233,8 @@ def gather_loaders(
             lazy_loader[key] = LiteralValue(value)
             continue
 
-        # check whether value (path) contains placeholders such as {uri} or {subset}
+        # Expand ${DSDIR} before interpreting placeholders such as {uri} or {subset}.
+        value = os.path.expandvars(value)
         _, placeholders, _, _ = zip(*string.Formatter().parse(value))
         is_template = len(set(placeholders) - set([None])) > 0
 
@@ -319,7 +321,7 @@ def subset_iter(
         msg = f"Missing mandatory 'uri' entry in {database}.{task}.{protocol}.{subset}"
         raise ValueError(msg)
 
-    uris = load_lst(resolve_path(Path(uri), database_yml))
+    uris = load_lst(resolve_path(Path(os.path.expandvars(uri)), database_yml))
 
     lazy_loader = gather_loaders(entries=entries, database_yml=database_yml)
 
@@ -364,7 +366,8 @@ def subset_trial(
     files: dict[str, ProtocolFile] = dict()
 
     # iterate trials and use preloaded test files
-    for trial in load_trial(resolve_path(Path(entries["trial"]), database_yml)):
+    trial_path = Path(os.path.expandvars(entries["trial"]))
+    for trial in load_trial(resolve_path(trial_path, database_yml)):
         # create `ProtocolFile` only the first time this uri is encountered
         uri1, uri2 = trial["uri1"], trial["uri2"]
         if uri1 not in files:

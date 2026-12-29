@@ -340,7 +340,7 @@ class Registry:
         if not isinstance(requirements, list):
             requirements = [requirements]
         for requirement_yaml in requirements:
-            requirement_yaml = Path(requirement_yaml)
+            requirement_yaml = Path(os.path.expandvars(requirement_yaml))
             if not requirement_yaml.is_absolute():
                 requirement_yaml = database_yml.parent / requirement_yaml
 
@@ -365,7 +365,7 @@ class Registry:
             if not isinstance(value, list):
                 value = [value]
 
-            self.sources[str(db_name)] = [str(p) for p in value]
+            self.sources[str(db_name)] = [os.path.expandvars(str(p)) for p in value]
             self.source_dirs[str(db_name)] = database_yml.parent
 
         # save configuration for later reloading of meta-protocols

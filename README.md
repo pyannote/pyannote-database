@@ -296,6 +296,11 @@ Protocols:
               uri: lists/train.lst
   ```
 
+Paths in `Requirements`, `Databases`, and protocol subsets can use environment variables.
+For example, set `DSDIR` to the dataset directory on each machine and use
+`${DSDIR}/audio/{uri}.wav` for audio and `$DSDIR/lists/train.lst` for the training list.
+Variables are expanded before resource placeholders such as `{uri}`.
+
 Note that `*` and `**` patterns are supported. Paths can also be relative to the location of `database.yml`. It will then do its best to locate the file at runtime:
 
   ```python
