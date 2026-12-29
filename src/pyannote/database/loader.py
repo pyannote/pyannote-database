@@ -27,6 +27,7 @@
 
 """Data loaders"""
 
+import io
 import string
 import warnings
 import weakref
@@ -34,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from pyannote.core import Annotation, Segment, Timeline
+from pyannote.core import Annotation, Timeline
 
 from pyannote.database.protocol.protocol import ProtocolFile
 from pyannote.database.util import load_lab, load_rttm, load_uem
@@ -327,15 +328,7 @@ class RTTMLoader(BaseLoader):
         return load_rttm(path)
 
     def parse(self, text: str, uri: str) -> Annotation:
-        # as `load_rttm`: SPEAKER lines only, track = line number (here, within the uri)
-        annotation = Annotation(uri=uri)
-        for track, line in enumerate(text.splitlines()):
-            fields = line.split()
-            if fields[0] != "SPEAKER":
-                continue
-            start = float(fields[3])
-            annotation[Segment(start, start + float(fields[4])), track] = fields[7]
-        return annotation
+        return load_rttm(io.StringIO(text))[uri]
 
     def empty(self, uri: str) -> Annotation:
         return Annotation(uri=uri)
@@ -394,12 +387,7 @@ class UEMLoader(BaseLoader):
         return load_uem(path)
 
     def parse(self, text: str, uri: str) -> Timeline:
-        # as `load_uem`: uri, channel, start, end
-        segments = [
-            Segment(float(fields[2]), float(fields[3]))
-            for fields in map(str.split, text.splitlines())
-        ]
-        return Timeline(segments=segments, uri=uri)
+        return load_uem(io.StringIO(text))[uri]
 
     def empty(self, uri: str) -> Timeline:
         return Timeline(uri=uri)
