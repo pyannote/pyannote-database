@@ -85,7 +85,12 @@ def load_trial(file_trial):
         List of trial
     """
 
-    trials = pd.read_table(file_trial, sep=r"\s+", names=["reference", "uri1", "uri2"])
+    trials = pd.read_table(
+        file_trial,
+        sep=r"\s+",
+        names=["reference", "uri1", "uri2"],
+        dtype={"uri1": str, "uri2": str},
+    )
 
     for _, reference, uri1, uri2 in trials.itertuples():
         yield {"reference": reference, "uri1": uri1, "uri2": uri2}
