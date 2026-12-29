@@ -132,31 +132,30 @@ class OffsetIndex:
         self.ranges_: dict[str, list[tuple[int, int, int]]] = dict()
 
         for shard, path in enumerate(paths):
-            seen: set[bytes] = set()
-            current, start, position = None, 0, 0
+            # uris found so far in this shard: a uri that already has ranges but is
+            # not in `seen` comes from a previous shard, i.e. it is split across shards
+            seen: set[str] = set()
+            end = 0
             with open(path, "rb") as f:
                 for line in f:
+                    start, end = end, end + len(line)
                     fields = line.split(None, field + 1)
                     if len(fields) <= field or (comment and line.startswith(comment)):
-                        uri = None
-                    else:
-                        uri = fields[field]
-                    if uri != current:
-                        self._add(current, shard, start, position, seen)
-                        current, start = uri, position
-                    position += len(line)
-                self._add(current, shard, start, position, seen)
+                        continue
 
-    def _add(self, uri: bytes | None, shard: int, start: int, end: int, seen: set):
-        if uri is None:
-            return
-        key = uri.decode()
-        if key in self.ranges_ and uri not in seen:
-            # a uri split across shards: shards are expected to hold whole uris
-            msg = f"{self.paths[shard]} has uris already found in previous shards: ['{key}']"
-            raise ValueError(msg)
-        seen.add(uri)
-        self.ranges_.setdefault(key, []).append((shard, start, end))
+                    uri = fields[field].decode()
+                    ranges = self.ranges_.setdefault(uri, [])
+                    if uri not in seen:
+                        if ranges:
+                            msg = f"{path} has uris already found in previous shards: ['{uri}']"
+                            raise ValueError(msg)
+                        seen.add(uri)
+
+                    if ranges and ranges[-1][2] == start:
+                        # line right after the previous one of this uri: extend its range
+                        ranges[-1] = (shard, ranges[-1][1], end)
+                    else:
+                        ranges.append((shard, start, end))
 
     @classmethod
     def get(
