@@ -183,7 +183,7 @@ class OffsetIndex:
             with open(path, "rb") as f:
                 for line in f:
                     start, end = end, end + len(line)
-                    fields = line.split(None, field + 1)
+                    fields = line.split(maxsplit=field + 1)
                     if len(fields) <= field or (comment and line.startswith(comment)):
                         continue
 
