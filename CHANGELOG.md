@@ -4,6 +4,7 @@
 
 - feat: load RTTM, UEM, and STM shards (`train.rttm.part_1`, `train.rttm.part_2`, ...) as a single `train.rttm` file
 - perf: group STM segments by uri in a single pass
+- perf: read merged RTTM, UEM, and STM files through an offset index to improve loading performance
 
 ## Version 6.3.0 (2026-11-16)
 

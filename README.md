@@ -211,6 +211,8 @@ and used to populate `speaker` and `transcription` keys. In pseudo-code:
 
 Large files can be split in shards: when `rttms/train.rttm` does not exist, these loaders load `rttms/train.rttm.part_1`, `rttms/train.rttm.part_2`, ... (numbered from 1 without gaps) as if they were a single `rttms/train.rttm` file. Each uri must be in only one shard, and each entry (`annotation`, `annotated`, `transcription`) can be split independently.
 
+Files without placeholders (a merged `rttms/train.rttm` or its shards) are not parsed at once: a first pass records where the lines of each uri are (an offset index, built once per process), and each file then reads and parses the lines of its own uri only. Memory does not grow with the size of the file.
+
 ### Audio channel selection
 
 A subset can attach an audio-loading policy to every yielded file:
