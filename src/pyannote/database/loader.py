@@ -232,7 +232,8 @@ class OffsetIndex:
         paths = [path] if path.is_file() else find_shards(path)
         if not paths:
             raise FileNotFoundError(f'Could not find file "{path}".')
-        key = (tuple(p.absolute() for p in paths), field, comment)
+        paths = [p.absolute() for p in paths]
+        key = (tuple(paths), field, comment)
         mtimes = [p.stat().st_mtime_ns for p in paths]
         if key not in cls._cache or cls._cache[key][0] != mtimes:
             cls._cache[key] = (mtimes, cls(paths, field, comment))
